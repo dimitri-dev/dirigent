@@ -895,6 +895,24 @@
         "behavioral_diff": "Tasks is a top-bar tab between Issues and Reviews with a neutral open-count badge while any task is open; #/tasks opens it and g t (go.tasks) goes to it. The Tasks button and its popover panel are gone, as is the tasks.toggle command; a tasks.toggle binding in a user's config is kept and runs nothing. The tab shows today's TasksTab unchanged (props: onPick), and picking a task still opens New worktree on todo/<slug>. DashboardApp keeps tasksCount (fetchTasks, refreshed on tasks-changed and when the event stream opens).",
         "deviations": [],
         "implementer_model": "sonnet"
+      },
+      {
+        "batch_id": "B2",
+        "actual_files": [
+          "src/core/settings/settings-schema.ts",
+          "tests/core/settings/settings.test.ts"
+        ],
+        "build": {
+          "ok": true,
+          "evidence": "exit=0 typecheck + lint in .mtk/evidence/20261220-144419-B2-verify-576.log; format:check exit=0 (.mtk/evidence/20261220-144547-B2-format-1683.log)"
+        },
+        "tests": {
+          "ok": true,
+          "evidence": "exit=0; 2 files, 34 tests passed (settings.test.ts, settings-page.test.ts); .mtk/evidence/20261220-144419-B2-verify-576.log"
+        },
+        "behavioral_diff": "Settings, `dirigent settings` and config.json know two more keys under Theme: tasks.design (sticky | cards | list, default cards, label 'Tasks board design') and tasks.tilt (bool, default true, label 'Tilt the sticky notes'). A value outside the three design ids is refused. Nothing reads them yet.",
+        "deviations": [],
+        "implementer_model": "sonnet"
       }
     ]
   }
