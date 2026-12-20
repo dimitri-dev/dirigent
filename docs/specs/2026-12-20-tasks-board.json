@@ -329,6 +329,12 @@
       "action": "modify",
       "purpose": "A test's title names the Tasks panel",
       "mechanical": true
+    },
+    {
+      "path": "tests/core/platform/db.test.ts",
+      "action": "modify",
+      "purpose": "Amended in B8: the state export round-trip test took the last listed task as the highest id; the list is now in the board's order",
+      "mechanical": false
     }
   ],
   "public_contracts": [
@@ -608,13 +614,6 @@
       "covers": [
         "SC14"
       ]
-    },
-    {
-      "path": "tests/core/platform/db.test.ts",
-      "covers": [
-        "SC3"
-      ],
-      "note": "amended in B8: an assertion that assumed oldest-first followed the approved board order"
     }
   ],
   "out_of_scope": [
@@ -1057,6 +1056,7 @@
         ],
         "implementer_model": "sonnet"
       }
-    ]
+    ],
+    "behavioral_diff": "Tasks is a top-bar tab between Issues and Reviews with its open count (#/tasks, g t / go.tasks); the Tasks button, its panel and the tasks.toggle command are gone. The page is a board of notes in three designs (Sticky notes, Cards by default, List), picked in a Design menu and saved as tasks.design / tasks.tilt. A note has a colour (six), a place set by drag or Alt+Up / Alt+Down, and a link to a session shown as a chip; its menu starts a worktree from it (which links it), links or unlinks it, recolours, edits, marks done, reopens or deletes. Open / Done / All filter with counts; done notes form a pile. A new or reopened task goes first; getTasks() and dirigent todo list in the board's order; dirigent todo add takes --color. POST /api/tasks takes a colour, PATCH a colour and a session id (the server looks it up), POST /api/tasks/:id/move reorders; a refused request changes nothing. The demo answers the same routes and seeds notes in all six colours."
   }
 }
