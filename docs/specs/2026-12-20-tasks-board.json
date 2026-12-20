@@ -608,6 +608,13 @@
       "covers": [
         "SC14"
       ]
+    },
+    {
+      "path": "tests/core/platform/db.test.ts",
+      "covers": [
+        "SC3"
+      ],
+      "note": "amended in B8: an assertion that assumed oldest-first followed the approved board order"
     }
   ],
   "out_of_scope": [
@@ -1018,6 +1025,37 @@
           }
         ],
         "implementer_model": "opus"
+      },
+      {
+        "batch_id": "B8",
+        "actual_files": [
+          "e2e/demo.spec.ts",
+          ".claude/references/work/tasks.md",
+          ".claude/references/work/session-navigation.md",
+          ".claude/references/work/source-layout.md",
+          ".claude/references/work/configuration.md",
+          "CLAUDE.md",
+          "docs/features.md",
+          "docs/reference.md",
+          "tests/core/platform/db.test.ts"
+        ],
+        "build": {
+          "ok": true,
+          "evidence": "exit=0 typecheck + lint + prettier --check (without .impeccable) + build (.mtk/evidence/20261220-155405-B8-final-144.log); npm run test:e2e -- e2e/demo.spec.ts: 32 passed; SC15 greps print nothing"
+        },
+        "tests": {
+          "ok": true,
+          "evidence": "npm test exit=1 with exactly the 5 failures of the baseline: 3 files failed, 677 passed (680); 5 failed, 7226 passed, 33 skipped (7264); stack.test.ts 1, stack-retarget.test.ts 3, behind-main.test.ts 1"
+        },
+        "behavioral_diff": "The demo's Tasks tab is covered end to end in a browser (count, add, chip, filter, the three designs, Go to Tasks from the palette, mark done). .claude/references/work/tasks.md is the Tasks area's reference, listed in CLAUDE.md. The navigation, layout, configuration, features and reference docs say Tasks is a page (g t, dirigent todo --color) and that a tasks.toggle binding is retired (bind go.tasks). No behaviour changed in this batch.",
+        "deviations": [
+          {
+            "kind": "extra-file",
+            "detail": "tests/core/platform/db.test.ts: the state export round-trip test assumed getTasks() lists the highest id last; it now takes the highest id.",
+            "justification": "getTasks() is newest-first since B1 (approved); the assertion follows the approved behaviour, it is not relaxed."
+          }
+        ],
+        "implementer_model": "sonnet"
       }
     ]
   }
