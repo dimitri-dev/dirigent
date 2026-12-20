@@ -138,55 +138,6 @@
 }
 
 /* .wd-topnav-btn: ui/ui.css (Button, the quiet kind). */
-/* Tasks: a small panel under its button (TasksPanel), the Tasks list in it. */
-.wd-tasks-popover {
-  position: relative;
-}
-.wd-tasks-panel {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  z-index: 60;
-  width: min(440px, calc(100vw - 16px));
-  max-height: min(560px, calc(100vh - 80px));
-  overflow: auto;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
-}
-.wd-tasks-panel .wd-dash-tab-pane {
-  padding: 12px 14px;
-}
-.wd-tasks-panel .wd-tab-header {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-}
-.wd-tasks-panel .wd-tab-controls {
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: center;
-  gap: 10px;
-}
-.wd-tasks-panel .wd-tab-controls label {
-  white-space: nowrap;
-  font-size: 12px;
-  color: var(--muted);
-}
-.wd-tasks-panel .wd-task-add {
-  flex: 1;
-  display: flex;
-  gap: 6px;
-}
-.wd-tasks-panel .wd-task-add input {
-  flex: 1;
-  min-width: 0;
-}
-.wd-tasks-panel .wd-task-list {
-  margin: 0;
-  padding: 0;
-}
 /* "Now / Today" beside the Sessions title: where it sits (the control itself: ui/ui.css, Segmented). */
 .wd-tab-header h1 .wd-segmented,
 .wd-tab-header h1 + .wd-segmented {

@@ -67,7 +67,7 @@ import { ReviewsTab } from '../components/Dashboard/tabs/ReviewsTab.js';
 import { WelcomeTab } from '../components/Dashboard/tabs/WelcomeTab.js';
 import { fetchSetup } from '../api/panes.js';
 import { needsSetup } from '../state/setup.js';
-import { fetchProjects, fetchPrs, fetchReviews, openInEditor, openInTerminal, type PrInfo } from '../api/panes.js';
+import { fetchProjects, fetchPrs, fetchReviews, fetchTasks, openInEditor, openInTerminal, type PrInfo } from '../api/panes.js';
 import { reviewsWaiting } from '../state/review-view.js';
 import { isArchived, OLDER_GROUP, prsForSession, type PrLookup } from '../state/session-display.js';
 import { groupsForView, readRailView } from '../state/rail-views.js';
@@ -81,8 +81,7 @@ import { TourBanner, TourOffer } from '../components/Tour/TourOffer.js';
 import { useGuidedTour } from '../hooks/use-tour.js';
 import { SessionsTab } from '../components/Dashboard/tabs/SessionsTab.js';
 import { StartTab } from '../components/Dashboard/tabs/StartTab.js';
-import { taskSlug } from '../components/Dashboard/tabs/TasksTab.js';
-import { TasksPanel } from '../components/Dashboard/TasksPanel.js';
+import { TasksTab, taskSlug } from '../components/Dashboard/tabs/TasksTab.js';
 import { NowTodayToggle } from '../components/Dashboard/NowTodayToggle.js';
 import { SessionDetail } from '../components/Dashboard/SessionDetail.js';
 import { jiraPrompt, prPick } from '../state/start-prompts.js';
@@ -129,6 +128,7 @@ const TAB_LABEL: Record<DashboardTab, string> = {
   sessions: 'Sessions',
   start: 'Start',
   issues: 'Issues',
+  tasks: 'Tasks',
   reviews: 'Reviews',
   time: 'Time',
   repos: 'Repos',
@@ -231,8 +231,6 @@ export function DashboardApp({
 
   // The Ctrl+K assistant. Mounted from the first open, then only hidden.
   const [assistantOpen, setAssistantOpen] = useState(false);
-  // The top bar's Tasks panel (g t).
-  const [tasksOpen, setTasksOpen] = useState(false);
   const [assistantMounted, setAssistantMounted] = useState(false);
   // The Time tab's day on screen: the assistant is told about it.
   const [timeDay, setTimeDay] = useState<string | null>(null);
@@ -443,6 +441,15 @@ export function DashboardApp({
     );
   }, []);
   useEffect(loadReviewsCount, [loadReviewsCount]);
+  // The Tasks tab's number: tasks not done. Read at load, on a reconnect and when one changes.
+  const [tasksCount, setTasksCount] = useState(0);
+  const loadTasksCount = useCallback(() => {
+    void fetchTasks().then(
+      (r) => setTasksCount(r.tasks.filter((t) => !t.done).length),
+      () => {},
+    );
+  }, []);
+  useEffect(loadTasksCount, [loadTasksCount]);
   useSse('/events', {
     // (Re)connected: whatever changed while the stream was down (dirigent web
     // restarting, the laptop asleep) was never sent — fetch it now.
@@ -451,9 +458,11 @@ export function DashboardApp({
     onOpen: () => {
       setRefreshKey((n) => n + 1);
       loadReviewsCount();
+      loadTasksCount();
     },
     events: {
       'reviews-changed': loadReviewsCount,
+      'tasks-changed': loadTasksCount,
       'session-order-changed': () => void fetchSessionOrder().then(setSessionOrder, () => {}),
       'rail-changed': () => void fetchRailLayout().then(setRailLayout, () => {}),
       'host-health': (data) => setHostHealth(data as HostHealth),
@@ -748,12 +757,12 @@ export function DashboardApp({
       'go.start': go('start'),
       'go.issues': go('issues'),
       'go.time': go('time'),
+      'go.tasks': go('tasks'),
       'go.reviews': go('reviews'),
       'go.repos': go('repos'),
       'go.accounts': go('accounts'),
       'go.settings': go('settings'),
       'go.cleanup': go('cleanup'),
-      'tasks.toggle': () => setTasksOpen((o) => !o),
     };
     // The open session's actions (state/shortcuts.ts): what the header's buttons and its row's menu do.
     const s = route.sessionId ? sessions.find((x) => x.id === route.sessionId) : undefined;
@@ -990,6 +999,9 @@ export function DashboardApp({
           />
         );
         break;
+      case 'tasks':
+        body = <TasksTab onPick={(t) => openNew({ branch: 'todo/' + taskSlug(t.text) })} />;
+        break;
       case 'reviews':
         body = (
           <ReviewsTab
@@ -1064,6 +1076,7 @@ export function DashboardApp({
         onNewWorktree={(project) => openNew(project ? { target: project } : null)}
         inboxCount={inboxCount}
         reviewsCount={reviewsCount}
+        tasksCount={tasksCount}
         prsFor={prsFor}
         onAssistant={toggleAssistant}
         usage={<UsageMeter onOpenSession={(id) => openSession(id)} onAccounts={() => goTab('accounts')} />}
@@ -1091,7 +1104,6 @@ export function DashboardApp({
             mismatch={desk ? versionMismatch(desk.update.appVersion, upd.updates?.running) : null}
           />
         }
-        tasks={<TasksPanel open={tasksOpen} onOpenChange={setTasksOpen} onPick={(t) => openNew({ branch: 'todo/' + taskSlug(t.text) })} />}
         assistantOpen={assistantOpen}
       >
         {body}
