@@ -17,17 +17,7 @@ import type { ActivityLog } from '../../core/platform/activity.js';
 /** How long the open-PR list is reused before a background refresh. */
 export const PRS_TTL_MS = 120_000;
 import { fetchJiraPane, type JiraIssue } from '../../core/jira/jira.js';
-import {
-  addTask,
-  completeTask,
-  editTask,
-  getTasks,
-  moveTask,
-  removeTask,
-  setTaskColor,
-  setTaskLink,
-  uncompleteTask,
-} from '../../core/tasks.js';
+import { addTask, getTasks, moveTask, patchTask, removeTask, type TaskPatch } from '../../core/tasks.js';
 import { TASK_COLORS, taskLink } from '../../core/tasks/task-board.js';
 import { findSessionById } from '../../core/sessions/history.js';
 
@@ -235,13 +225,15 @@ export function mountPanesRoutes(app: Hono, opts: PanesMountOptions): void {
     } else if (body.session === null) {
       link = null;
     }
-    let updated = null;
-    if (typeof body.text === 'string') updated = await editTask(id, body.text);
-    if (body.color !== undefined) updated = await setTaskColor(id, body.color);
-    if (link !== undefined) updated = await setTaskLink(id, link);
-    if (typeof body.done === 'boolean') updated = body.done ? await completeTask(id) : await uncompleteTask(id);
+    const patch: TaskPatch = {};
+    if (body.text !== undefined) patch.text = body.text;
+    if (body.color !== undefined) patch.color = body.color;
+    if (link !== undefined) patch.link = link;
+    if (body.done !== undefined) patch.done = body.done;
+    // One transaction: all of it or, for a task that isn't there, nothing. An empty patch changes nothing to tell.
+    const updated = await patchTask(id, patch);
     if (!updated) return c.json({ error: 'not found' }, 404);
-    opts.broadcast('tasks-changed', { id });
+    if (Object.keys(patch).length > 0) opts.broadcast('tasks-changed', { id });
     return c.json({ task: updated, tasks: getTasks() });
   });
 

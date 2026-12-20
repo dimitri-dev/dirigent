@@ -1,6 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { withDb } from '../../src/core/platform/db.js';
-import { addTask, completeTask, getTasks, moveTask, removeTask, setTaskColor, setTaskLink, uncompleteTask } from '../../src/core/tasks.js';
+import {
+  addTask,
+  completeTask,
+  editTask,
+  getTasks,
+  moveTask,
+  patchTask,
+  removeTask,
+  setTaskColor,
+  setTaskLink,
+  uncompleteTask,
+} from '../../src/core/tasks.js';
 
 // Each test file has its own temp HOME (tests/setup): this is a database of its own.
 const clear = () =>
@@ -93,6 +104,107 @@ describe('adding and reopening put a task first', () => {
     await completeTask(a.id);
     expect((await uncompleteTask(a.id))?.position).toBe(0);
     expect(await uncompleteTask(999)).toBeNull();
+  });
+
+  it('"reopening" a task that is already open leaves it where it is', async () => {
+    const a = await addTask('a');
+    const b = await addTask('b');
+    const c = await addTask('c');
+    expect(ids()).toEqual([c.id, b.id, a.id]);
+    const same = await uncompleteTask(a.id);
+    expect(same).toMatchObject({ done: false, position: a.position });
+    expect(ids()).toEqual([c.id, b.id, a.id]);
+    expect((await patchTask(b.id, { done: false }))?.position).toBe(b.position);
+    expect(ids()).toEqual([c.id, b.id, a.id]);
+  });
+});
+
+describe('a write keeps what the row holds that this Dirigent does not know', () => {
+  const future = { id: 1, text: 'a', done: false, createdAt: 'x', position: 0, future: { kept: true }, color: 'blue' };
+  beforeEach(() => {
+    putRaw(1, future);
+    putRaw(2, { id: 2, text: 'b', done: false, createdAt: 'x', position: 1 });
+  });
+
+  it('editTask, setTaskColor and setTaskLink', async () => {
+    await editTask(1, 'edited');
+    expect(rowOf(1)).toMatchObject({ text: 'edited', future: { kept: true } });
+    await setTaskColor(1, 'pink');
+    expect(rowOf(1)).toMatchObject({ color: 'pink', future: { kept: true } });
+    await setTaskLink(1, 'api:main');
+    expect(rowOf(1)).toMatchObject({ link: 'api:main', future: { kept: true } });
+    await setTaskLink(1, null);
+    expect(rowOf(1)).not.toHaveProperty('link');
+    expect(rowOf(1).future).toEqual({ kept: true });
+  });
+
+  it('completeTask and uncompleteTask', async () => {
+    await completeTask(1);
+    expect(rowOf(1)).toMatchObject({ done: true, future: { kept: true } });
+    await uncompleteTask(1);
+    expect(rowOf(1)).toMatchObject({ done: false, future: { kept: true } });
+    expect(rowOf(1)).not.toHaveProperty('doneAt');
+  });
+
+  it('moveTask, and the task handed back holds only what a Task is', async () => {
+    const moved = await moveTask(1, null);
+    expect(rowOf(1)).toMatchObject({ position: 1, future: { kept: true } });
+    expect(moved).not.toHaveProperty('future');
+    expect(getTasks()[1]).not.toHaveProperty('future');
+  });
+
+  it('a colour that is not one of the six still reads as none, before and after a write', async () => {
+    putRaw(3, { id: 3, text: 'c', done: false, createdAt: 'x', color: 'teal' });
+    expect(getTasks().find((t) => t.id === 3)?.color).toBeUndefined();
+    const edited = await editTask(3, 'c2');
+    expect(edited?.color).toBeUndefined();
+    const read = getTasks().find((t) => t.id === 3);
+    expect(read?.text).toBe('c2');
+    expect(read?.color).toBeUndefined();
+    // The row keeps it (a newer Dirigent's colour): only reading drops it.
+    expect(rowOf(3).color).toBe('teal');
+  });
+});
+
+describe('patchTask: a whole PATCH in one transaction', () => {
+  it('applies text, colour, link and done together', async () => {
+    const a = await addTask('a', 'api:old');
+    const got = await patchTask(a.id, { text: 'A', color: 'green', link: 'api:new', done: true });
+    expect(got).toMatchObject({ id: a.id, text: 'A', color: 'green', link: 'api:new', done: true });
+    expect(typeof got?.doneAt).toBe('string');
+    expect(rowOf(a.id)).toMatchObject({ text: 'A', color: 'green', link: 'api:new', done: true });
+  });
+
+  it('link null takes the link off', async () => {
+    const a = await addTask('a', 'api:main');
+    expect((await patchTask(a.id, { link: null }))?.link).toBeUndefined();
+    expect(rowOf(a.id)).not.toHaveProperty('link');
+  });
+
+  it('done false on a done task reopens it and puts it first', async () => {
+    const a = await addTask('a');
+    const b = await addTask('b');
+    await patchTask(a.id, { done: true });
+    expect(ids()).toEqual([b.id, a.id]);
+    const back = await patchTask(a.id, { done: false, text: 'again' });
+    expect(back).toMatchObject({ done: false, text: 'again' });
+    expect(back?.doneAt).toBeUndefined();
+    expect(ids()).toEqual([a.id, b.id]);
+  });
+
+  it('an empty patch answers the task unchanged and writes nothing', async () => {
+    putRaw(4, { id: 4, text: 'as stored', done: false, createdAt: 'x', extra: 1 });
+    const raw = withDb((d) => (d.prepare('SELECT data FROM tasks WHERE id = 4').get() as { data: string }).data);
+    expect(await patchTask(4, {})).toMatchObject({ id: 4, text: 'as stored', done: false });
+    expect(withDb((d) => (d.prepare('SELECT data FROM tasks WHERE id = 4').get() as { data: string }).data)).toBe(raw);
+  });
+
+  it('null for a task that is not there, and nothing is written', async () => {
+    await addTask('a');
+    const before = getTasks();
+    expect(await patchTask(999, { text: 'x', done: true })).toBeNull();
+    expect(await patchTask(999, {})).toBeNull();
+    expect(getTasks()).toEqual(before);
   });
 });
 

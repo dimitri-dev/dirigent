@@ -22,6 +22,10 @@ export interface Task {
 // row's JSON like the rest (no column), and `getTasks()` lists the tasks in the
 // board's order (task-board.ts).
 
+// The row each Task was read from. A write lays the task over its row, so a key this Dirigent doesn't know (one a
+// newer Dirigent stored) survives it: callers get only a checked Task, the row keeps everything it held.
+const rowOf = new WeakMap<Task, Record<string, unknown>>();
+
 /** A stored row as a Task; a colour or position that isn't one is dropped, the task stays. */
 function asTask(x: unknown): Task | null {
   if (!x || typeof x !== 'object') return null;
@@ -32,6 +36,7 @@ function asTask(x: unknown): Task | null {
   if (typeof o.link === 'string') t.link = o.link;
   if (isTaskColor(o.color)) t.color = o.color;
   if (typeof o.position === 'number' && Number.isFinite(o.position)) t.position = o.position;
+  rowOf.set(t, o);
   return t;
 }
 
@@ -46,7 +51,7 @@ function get(d: Db, id: number): Task | null {
 }
 
 function put(d: Db, t: Task): void {
-  d.prepare('INSERT OR REPLACE INTO tasks (id, data) VALUES (?, ?)').run(t.id, JSON.stringify(t));
+  d.prepare('INSERT OR REPLACE INTO tasks (id, data) VALUES (?, ?)').run(t.id, JSON.stringify({ ...rowOf.get(t), ...t }));
 }
 
 function nextId(d: Db): number {
@@ -55,17 +60,6 @@ function nextId(d: Db): number {
   const id = Math.max(r ? Number(r.value) : 1, max + 1);
   d.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('tasks:nextId', ?)").run(String(id + 1));
   return id;
-}
-
-/** Change one task in a transaction; null when it doesn't exist. */
-function update(id: number, fn: (t: Task) => void): Task | null {
-  return tx((d) => {
-    const t = get(d, id);
-    if (!t) return null;
-    fn(t);
-    put(d, t);
-    return t;
-  });
 }
 
 /** Every task in the board's order. */
@@ -90,24 +84,50 @@ export async function addTask(text: string, link?: string, color?: TaskColor): P
   });
 }
 
-export async function completeTask(id: number): Promise<Task | null> {
-  return update(id, (t) => {
-    t.done = true;
-    t.doneAt = new Date().toISOString();
-  });
+/** What a PATCH may change; an absent field is left as it is. */
+export interface TaskPatch {
+  text?: string;
+  color?: TaskColor;
+  /** `null` takes the link off. */
+  link?: string | null;
+  /** `true` stamps `doneAt`; `false` reopens a done task and puts it first (an open one stays where it is). */
+  done?: boolean;
 }
 
-/** A reopened task goes first, like a new one. */
-export async function uncompleteTask(id: number): Promise<Task | null> {
+/**
+ * Apply a whole patch to one task in one transaction: all of it or, when the task doesn't exist, nothing (null).
+ * An empty patch answers the task as it is and writes nothing.
+ */
+export async function patchTask(id: number, patch: TaskPatch): Promise<Task | null> {
   return tx((d) => {
     const t = get(d, id);
     if (!t) return null;
-    t.done = false;
-    t.doneAt = undefined;
-    t.position = firstPosition(all(d).filter((o) => o.id !== id));
+    const { text, color, link, done } = patch;
+    if (text === undefined && color === undefined && link === undefined && done === undefined) return t;
+    if (text !== undefined) t.text = text;
+    if (color !== undefined) t.color = color;
+    if (link !== undefined) t.link = link ?? undefined;
+    if (done === true) {
+      t.done = true;
+      t.doneAt = new Date().toISOString();
+    } else if (done === false) {
+      // Only a task that was done is reopened, and that one goes first, like a new one.
+      if (t.done) t.position = firstPosition(all(d).filter((o) => o.id !== id));
+      t.done = false;
+      t.doneAt = undefined;
+    }
     put(d, t);
     return t;
   });
+}
+
+export async function completeTask(id: number): Promise<Task | null> {
+  return patchTask(id, { done: true });
+}
+
+/** A reopened task goes first, like a new one; one that is open stays where it is. */
+export async function uncompleteTask(id: number): Promise<Task | null> {
+  return patchTask(id, { done: false });
 }
 
 export async function removeTask(id: number): Promise<Task | null> {
@@ -120,22 +140,16 @@ export async function removeTask(id: number): Promise<Task | null> {
 }
 
 export async function editTask(id: number, text: string): Promise<Task | null> {
-  return update(id, (t) => {
-    t.text = text;
-  });
+  return patchTask(id, { text });
 }
 
 export async function setTaskColor(id: number, color: TaskColor): Promise<Task | null> {
-  return update(id, (t) => {
-    t.color = color;
-  });
+  return patchTask(id, { color });
 }
 
 /** `null` takes the link off. */
 export async function setTaskLink(id: number, link: string | null): Promise<Task | null> {
-  return update(id, (t) => {
-    t.link = link ?? undefined;
-  });
+  return patchTask(id, { link });
 }
 
 /**

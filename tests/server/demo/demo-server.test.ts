@@ -720,6 +720,51 @@ describe('the demo tasks board', () => {
     expect((await tasks()).find((t) => t.id === target.id)?.link).toBeUndefined();
   });
 
+  it('PATCH done:false on a done task reopens it first in the list, with one tasks-changed', async () => {
+    const seen: string[] = [];
+    const done = (await tasks()).find((t) => t.done)!;
+    const off = scenario.subscribe((e) => seen.push(e.event));
+    const res = await patch(done.id, { done: false });
+    off();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { task: TaskWire; tasks: TaskWire[] };
+    expect(body.task).toMatchObject({ id: done.id, done: false });
+    expect(body.tasks[0].id).toBe(done.id);
+    expect((await tasks())[0].id).toBe(done.id);
+    expect(seen.filter((e) => e === 'tasks-changed')).toHaveLength(1);
+  });
+
+  it('PATCH done:false on a task that is already open leaves it where it is', async () => {
+    const before = await tasks();
+    const open = before.filter((t) => !t.done);
+    const last = open[open.length - 1];
+    expect((await patch(last.id, { done: false })).status).toBe(200);
+    expect((await tasks()).map((t) => t.id)).toEqual(before.map((t) => t.id));
+  });
+
+  it('an empty PATCH answers the task unchanged and emits nothing; of a task that is not there, a 404', async () => {
+    const before = await tasks();
+    const target = before[0];
+    const seen: string[] = [];
+    const off = scenario.subscribe((e) => seen.push(e.event));
+    const res = await patch(target.id, {});
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { task: TaskWire }).task).toEqual(target);
+    expect((await patch(9999, {})).status).toBe(404);
+    off();
+    expect(await tasks()).toEqual(before);
+    expect(seen.filter((e) => e === 'tasks-changed')).toEqual([]);
+  });
+
+  it('POST keeps a link as the text it is sent (it is not looked up as a session)', async () => {
+    const made = (await (await send('POST', '/api/tasks', { text: 'Linked by hand', link: 'anything:at/all' })).json()) as {
+      task: TaskWire;
+    };
+    expect(made.task.link).toBe('anything:at/all');
+    expect((await tasks()).find((t) => t.id === made.task.id)?.link).toBe('anything:at/all');
+    expect((await send('POST', '/api/tasks', { text: 'x', link: 42 })).status).toBe(400);
+  });
+
   it('POST /move puts an open task before another and answers {task, tasks}; a task that is not open is a 404', async () => {
     const all = await tasks();
     const open = all.filter((t) => !t.done);

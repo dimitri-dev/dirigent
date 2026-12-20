@@ -121,6 +121,50 @@ describe('the tasks routes', () => {
     expect(events).toEqual([]);
   });
 
+  it('PATCH done:false on a done task reopens it first in the list, with one tasks-changed', async () => {
+    const a = await addTask('a');
+    const b = await addTask('b');
+    expect((await patch(a.id, { done: true })).status).toBe(200);
+    expect((await listed()).map((t) => t.id)).toEqual([b.id, a.id]);
+    events.length = 0;
+
+    const res = await patch(a.id, { done: false });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { task: Task; tasks: Task[] };
+    expect(body.task).toMatchObject({ id: a.id, done: false });
+    expect(body.tasks.map((t) => t.id)).toEqual([a.id, b.id]);
+    expect((await listed()).map((t) => t.id)).toEqual([a.id, b.id]);
+    expect(events).toEqual(['tasks-changed']);
+  });
+
+  it('PATCH done:false on a task that is already open leaves it where it is', async () => {
+    const a = await addTask('a');
+    const b = await addTask('b');
+    const c = await addTask('c');
+    expect((await patch(a.id, { done: false })).status).toBe(200);
+    expect((await listed()).map((t) => t.id)).toEqual([c.id, b.id, a.id]);
+  });
+
+  it('an empty PATCH answers the task unchanged and broadcasts nothing; of a task that is not there, a 404', async () => {
+    const t = await addTask('As it is', 'api:main', 'pink');
+    events.length = 0;
+    const res = await patch(t.id, {});
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { task: Task; tasks: Task[] };
+    expect(body.task).toEqual(t);
+    expect(getTasks()).toEqual([t]);
+    expect((await patch(99, {})).status).toBe(404);
+    expect(events).toEqual([]);
+  });
+
+  it('POST keeps a link as the text it is sent (it is not looked up as a session)', async () => {
+    const res = await call('POST', '/api/tasks', { text: 'Linked by hand', link: 'anything:at/all' });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { task: Task }).task.link).toBe('anything:at/all');
+    expect(getTasks()[0].link).toBe('anything:at/all');
+    expect((await call('POST', '/api/tasks', { text: 'x', link: 42 })).status).toBe(400);
+  });
+
   it('POST /move puts an open task before another, and answers the task and the list as it now stands', async () => {
     const a = await addTask('a');
     const b = await addTask('b');

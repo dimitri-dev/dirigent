@@ -1995,13 +1995,17 @@ export class DemoScenario {
     return { task, tasks: this.taskList() };
   }
 
-  /** `link: null` takes the link off. Null for a task that isn't there. */
+  /**
+   * `link: null` takes the link off; `done: false` reopens a done task first, an open one stays where it is. Null for a
+   * task that isn't there; an empty patch answers the task as it is and emits nothing, as the real store does.
+   */
   updateTask(
     id: number,
     patch: { text?: string; done?: boolean; color?: TaskColor; link?: string | null },
   ): { task: Task; tasks: Task[] } | null {
     const t = this.tasks.find((x) => x.id === id);
     if (!t) return null;
+    if (Object.values(patch).every((v) => v === undefined)) return { task: t, tasks: this.taskList() };
     const next: Task = { ...t };
     if (patch.text !== undefined) next.text = patch.text;
     if (patch.color !== undefined) next.color = patch.color;
@@ -2013,9 +2017,9 @@ export class DemoScenario {
       next.done = true;
       next.doneAt = new Date(this.now()).toISOString();
     } else if (patch.done === false) {
+      if (t.done) next.position = firstPosition(this.tasks.filter((x) => x.id !== id));
       next.done = false;
       delete next.doneAt;
-      next.position = firstPosition(this.tasks.filter((x) => x.id !== id));
     }
     this.tasks = this.tasks.map((x) => (x.id === id ? next : x));
     this.emit('tasks-changed');
