@@ -935,6 +935,26 @@
         "behavioral_diff": "POST /api/tasks takes a colour; PATCH /api/tasks/:id takes {text?, done?, color?, session?} where session is a session id (null unlinks) that the server looks up and stores as target:branch. A bad colour is 400 and an unknown session 404 'unknown session', both before any write. New POST /api/tasks/:id/move {before: number|null} answers {task, tasks}, 404 when the task is not open. Every mutating route broadcasts tasks-changed. The demo answers the same routes the same way (POST and PATCH answer {task, tasks}); its world has 8 open tasks in six colours (one linked to web:feat/search-filters, a live demo session) and 3 done.",
         "deviations": [],
         "implementer_model": "sonnet"
+      },
+      {
+        "batch_id": "B4",
+        "actual_files": [
+          "src/commands/todo.ts",
+          "src/cli.ts",
+          "tests/commands/todo.test.ts",
+          ".claude/references/work/cli-commands.md"
+        ],
+        "build": {
+          "ok": true,
+          "evidence": "exit=0 typecheck + lint (.mtk/evidence/20261220-150010-B4-verify-1004.log); format:check exit=0 (.mtk/evidence/20261220-145938-B4-format-1848.log)"
+        },
+        "tests": {
+          "ok": true,
+          "evidence": "exit=0; tests/commands/todo.test.ts 7 passed (.mtk/evidence/20261220-150010-B4-verify-1004.log)"
+        },
+        "behavioral_diff": "dirigent todo add <text> --color <yellow|blue|green|pink|purple|white> stores that colour; a colour outside the six adds nothing and exits 1. dirigent todo lists in the board's order (newest first until reordered) and names a note's colour after its text when it is not yellow. The help line and cli-commands.md name --color. done, undo, rm, edit and --all behave as before.",
+        "deviations": [],
+        "implementer_model": "sonnet"
       }
     ]
   }
