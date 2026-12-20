@@ -955,6 +955,27 @@
         "behavioral_diff": "dirigent todo add <text> --color <yellow|blue|green|pink|purple|white> stores that colour; a colour outside the six adds nothing and exits 1. dirigent todo lists in the board's order (newest first until reordered) and names a note's colour after its text when it is not yellow. The help line and cli-commands.md name --color. done, undo, rm, edit and --all behave as before.",
         "deviations": [],
         "implementer_model": "sonnet"
+      },
+      {
+        "batch_id": "B6",
+        "actual_files": [
+          "src/web/src/api/panes.ts",
+          "src/web/src/state/task-board.ts",
+          "src/web/src/state/appearance.ts",
+          "tests/web/task-board.test.ts",
+          "tests/web/appearance.test.ts"
+        ],
+        "build": {
+          "ok": true,
+          "evidence": "exit=0 typecheck + lint (.mtk/evidence/20261220-150846-B6-verify-394.log); format:check exit=0 (.mtk/evidence/20261220-151014-B6-format-1123.log)"
+        },
+        "tests": {
+          "ok": true,
+          "evidence": "exit=0; 3 files, 62 tests passed (task-board, appearance, tasks-tab); all of tests/web: 206 files, 1990 tests passed (.mtk/evidence/20261220-150846-B6-verify-394.log)"
+        },
+        "behavioral_diff": "api/panes.ts: TaskItem has color and position; createTask(text, {link?, color?}); updateTask(id, {text?, done?, color?, session?: string|null}); new moveTask(id, before) posts to /api/tasks/:id/move. state/appearance.ts: useTaskBoard() returns {design, tilt} (default cards / true) and redraws when tasks.design or tasks.tilt changes; setTaskBoard(patch) changes the page at once and saves; a read during a save does not bring the old value back; a failed save puts the old value back. state/task-board.ts (pure): TaskFilter ('open'|'done'|'all'), taskCounts -> {open, done, all}, shownTasks(tasks, filter) -> {open, done}, tiltOf(id), linkedSession(task, sessions) -> {state:'live'|'archived', session, name} | {state:'gone', name} | null, noteMenu(task, ctx) -> entries in the shared Menu's shape (ctx: sessions + start, link, openSession, unlink, edit, color, done, reopen, remove; swatches wd-note-swatch-<colour>, current marked), dropBefore(rect, x, y, design), beforeIdForDrop(openIds, overId, before).",
+        "deviations": [],
+        "implementer_model": "opus"
       }
     ]
   }
