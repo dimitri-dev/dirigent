@@ -401,10 +401,13 @@ button.wd-task-note-chip:hover {
 .wd-task-board-list .wd-task-note-tool-add {
   display: none;
 }
+/* Three whole lines at most (the row's line height is 1.5), longer text scrolls inside the row. The space above and
+   below is a margin, outside the capped box: inside it, it would cut the third line. */
 .wd-task-board-list .wd-task-note-text {
   grid-area: text;
   max-height: 4.5em;
-  padding: var(--space-1) 0;
+  margin: var(--space-1) 0;
+  padding: 0;
 }
 .wd-task-board-list .wd-task-note-edit {
   grid-area: text;
@@ -466,6 +469,19 @@ button.wd-task-note-chip:hover {
   padding: 0;
   max-height: 50vh;
   overflow-y: auto;
+}
+/* A row's name: its status icon centred on the text's line, the name cut with an ellipsis when it is long. */
+.wd-task-link-row-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  vertical-align: top;
+}
+.wd-task-link-row-branch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .wd-task-link-empty {
   margin: var(--space-3) 0 0;

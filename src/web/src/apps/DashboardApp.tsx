@@ -81,7 +81,8 @@ import { TourBanner, TourOffer } from '../components/Tour/TourOffer.js';
 import { useGuidedTour } from '../hooks/use-tour.js';
 import { SessionsTab } from '../components/Dashboard/tabs/SessionsTab.js';
 import { StartTab } from '../components/Dashboard/tabs/StartTab.js';
-import { TasksTab, useTaskStart } from '../components/Dashboard/tabs/TasksTab.js';
+import { TasksTab } from '../components/Dashboard/tabs/TasksTab.js';
+import { useTaskStart } from '../hooks/use-task-start.js';
 import { NowTodayToggle } from '../components/Dashboard/NowTodayToggle.js';
 import { SessionDetail } from '../components/Dashboard/SessionDetail.js';
 import { jiraPrompt, prPick } from '../state/start-prompts.js';
@@ -276,6 +277,8 @@ export function DashboardApp({
   // Session being marked as waiting on other work.
   const [blocking, setBlocking] = useState<SessionSummary | null>(null);
   const { toast, show: showToast, hide: hideToast } = useToast();
+  // A failure said in the toast (the Tasks page's, and Start a worktree's link).
+  const toastError = useCallback((text: string) => showToast({ text, kind: 'error' }), [showToast]);
   const tour = useGuidedTour({ demo, tour: tourCtx });
   const beginTour = useCallback(
     () => void tour.begin().catch((e: Error) => showToast({ text: e.message, kind: 'error' })),
@@ -683,7 +686,7 @@ export function DashboardApp({
     setNewOpen(true);
   }, []);
   // Start a worktree from a task: New worktree on todo/<slug>, and the task linked to the session once it is made.
-  const taskStart = useTaskStart(openNew);
+  const taskStart = useTaskStart(openNew, toastError);
 
   const onSessionDeleted = useCallback(
     (id: string) => {
@@ -1002,7 +1005,7 @@ export function DashboardApp({
         );
         break;
       case 'tasks':
-        body = <TasksTab sessions={sessions} onOpenSession={(id) => openSession(id)} onStart={taskStart.start} />;
+        body = <TasksTab sessions={sessions} onOpenSession={(id) => openSession(id)} onStart={taskStart.start} onError={toastError} />;
         break;
       case 'reviews':
         body = (

@@ -15,6 +15,9 @@ type Patch = { text?: string; done?: boolean; color?: TaskColor; session?: strin
 /** The server, as the page sees it: the list in the board's order, each change answered with the list as it now stands. */
 const m = vi.hoisted(() => ({
   tasks: [] as TaskItem[],
+  fetchTasks: vi.fn(),
+  /** The page's live-update handlers (useSse), to send it a `tasks-changed`. */
+  sse: {} as Record<string, () => void>,
   createTask: vi.fn(),
   updateTask: vi.fn(),
   deleteTask: vi.fn(),
@@ -24,13 +27,17 @@ const m = vi.hoisted(() => ({
   setTaskBoard: vi.fn(),
 }));
 vi.mock('../../src/web/src/api/panes.js', () => ({
-  fetchTasks: async () => ({ tasks: m.tasks }),
+  fetchTasks: () => m.fetchTasks(),
   createTask: (text: string, opts?: unknown) => m.createTask(text, opts),
   updateTask: (id: number, patch: Patch) => m.updateTask(id, patch),
   deleteTask: (id: number) => m.deleteTask(id),
   moveTask: (id: number, before: number | null) => m.moveTask(id, before),
 }));
-vi.mock('../../src/web/src/api/events.js', () => ({ useSse: () => {} }));
+vi.mock('../../src/web/src/api/events.js', () => ({
+  useSse: (_path: string, opts: { events: Record<string, () => void> }) => {
+    m.sse = opts.events;
+  },
+}));
 // The board's settings: a small store, as state/appearance.ts keeps them (that module has its own tests).
 vi.mock('../../src/web/src/state/appearance.js', async () => {
   const React = await import('react');
@@ -48,7 +55,7 @@ vi.mock('../../src/web/src/state/appearance.js', async () => {
   };
 });
 
-const { TasksTab, useTaskStart } = await import('../../src/web/src/components/Dashboard/tabs/TasksTab.js');
+const { TasksTab, taskSlug } = await import('../../src/web/src/components/Dashboard/tabs/TasksTab.js');
 
 const now = new Date().toISOString();
 const session = (id: string, target: string, branch: string, extra: Partial<SessionSummary> = {}): SessionSummary =>
@@ -85,15 +92,17 @@ let container: HTMLDivElement;
 let root: Root;
 const onStart = vi.fn();
 const onOpenSession = vi.fn();
+const onError = vi.fn();
 
 async function render(tasks: TaskItem[], design: TaskDesign = 'cards', tilt = true) {
   m.tasks = tasks;
   m.board = { design, tilt };
-  await act(async () => root.render(createElement(TasksTab, { sessions: SESSIONS, onOpenSession, onStart })));
+  await act(async () => root.render(createElement(TasksTab, { sessions: SESSIONS, onOpenSession, onStart, onError })));
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  m.fetchTasks.mockImplementation(async () => ({ tasks: m.tasks }));
   m.updateTask.mockImplementation(async (id: number, patch: Patch) => {
     m.tasks = m.tasks.map((t) => {
       if (t.id !== id) return t;
@@ -225,6 +234,7 @@ describe('TasksTab: the board', () => {
 
   it('+ on a note puts the keyboard in the quick-add field', async () => {
     await render([task(1, 'one')]);
+    note(1).focus();
     await click(note(1).querySelector('[aria-label="Add a note"]')!);
     expect(document.activeElement).toBe(addField());
   });
@@ -328,6 +338,8 @@ describe('TasksTab: a note’s menu', () => {
     const rows = () => [...dialog.querySelectorAll<HTMLButtonElement>('.wd-task-link-row')];
     expect(rows().map((r) => r.querySelector('.wd-list-row-title')!.textContent?.trim())).toEqual(['web · feat/search', 'api · fix/login']);
     expect(rows()[1].querySelector('.wd-list-row-meta')!.textContent).toBe('The login bug');
+    // The status icon and the name in one box of the dialog's own (tasks.css centres the icon on the name's line).
+    expect(rows()[0].querySelector('.wd-list-row-title > .wd-task-link-row-name > .wd-status-icon')).not.toBeNull();
     await act(async () => type(dialog.querySelector<HTMLInputElement>('input[aria-label="Filter sessions"]')!, 'login'));
     expect(rows()).toHaveLength(1);
     await click(rows()[0]);
@@ -389,28 +401,6 @@ describe('TasksTab: a note’s session', () => {
     await click(filterTab('All'));
     expect(note(2).querySelector('.wd-task-note-start')).toBeNull();
     expect(note(2).querySelector('.wd-task-note-age')!.textContent).toBe('done just now');
-  });
-
-  it('Start a worktree (DashboardApp’s useTaskStart): New worktree on todo/<slug>, the task linked once it is created', async () => {
-    const openNew = vi.fn();
-    let api: ReturnType<typeof useTaskStart> | null = null;
-    const Harness = () => {
-      api = useTaskStart(openNew);
-      return null;
-    };
-    await act(async () => root.render(createElement(Harness)));
-    m.tasks = [task(7, 'Fix the Login page!')];
-    act(() => api!.start(m.tasks[0]));
-    expect(openNew).toHaveBeenCalledWith({ branch: 'todo/fix-the-login-page' });
-    await act(async () => api!.created('s2'));
-    expect(m.updateTask).toHaveBeenCalledWith(7, { session: 's2' });
-
-    // Closed without creating: forgotten, so the next worktree made links nothing.
-    m.updateTask.mockClear();
-    act(() => api!.start(m.tasks[0]));
-    act(() => api!.forget());
-    await act(async () => api!.created('s1'));
-    expect(m.updateTask).not.toHaveBeenCalled();
   });
 });
 
@@ -520,5 +510,245 @@ describe('TasksTab: the Design menu', () => {
   it('Cards and List never tilt', async () => {
     await render([task(1, 'one')], 'cards', true);
     expect(note(1).style.getPropertyValue('--note-tilt')).toBe('');
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render([task(1, 'one')], 'list', true);
+    expect(container.querySelector('.wd-task-board-list')).not.toBeNull();
+    expect(note(1).style.getPropertyValue('--note-tilt')).toBe('');
+  });
+
+  it('a click on Design while its menu is open closes it (the press does not close it for the click to open it again)', async () => {
+    await render([task(1, 'one')]);
+    const button = container.querySelector<HTMLButtonElement>('.wd-task-design')!;
+    const press = () => act(async () => void button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })));
+    await press();
+    await click(button);
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    await press();
+    await click(button);
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+/** A promise the test settles itself: a request the server has not answered yet. */
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+/** A request the server refused, as api/panes.ts throws it: the answer's body as the message. */
+const refused = (error: string) => new Error(JSON.stringify({ error }));
+
+describe('TasksTab: when a change fails, the user is told and the board shows the truth', () => {
+  it('a refused change: said with the server’s reason, and the list read again', async () => {
+    await render([task(1, 'one'), task(2, 'two')]);
+    m.updateTask.mockRejectedValueOnce(refused('not found'));
+    m.tasks = [task(2, 'two')]; // the server's list now: someone else deleted it
+    m.fetchTasks.mockClear();
+    await click(note(1).querySelector('[aria-label="Mark done"]')!);
+    expect(onError).toHaveBeenCalledWith('The note was not marked done: not found');
+    expect(m.fetchTasks).toHaveBeenCalledTimes(1);
+    expect(texts()).toEqual(['two']);
+  });
+
+  it('a request that never reached the server: said without a reason', async () => {
+    await render([task(1, 'one')]);
+    m.deleteTask.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await rightClick(note(1));
+    await click(menuItem('Delete'));
+    expect(onError).toHaveBeenCalledWith('The note was not deleted');
+    expect(texts()).toEqual(['one']);
+  });
+
+  it('a move that fails: said; the server’s order when the list can be read, the order before the move when it cannot', async () => {
+    await render([task(1, 'one'), task(2, 'two'), task(3, 'three')]);
+    // Refused, the list read again: the server's order (here: another's move, 3 first).
+    m.moveTask.mockRejectedValueOnce(refused('not found'));
+    m.tasks = [task(3, 'three'), task(1, 'one'), task(2, 'two')];
+    note(2).focus();
+    await act(async () => void key(note(2), 'ArrowUp', { code: 'ArrowUp', altKey: true }));
+    expect(onError).toHaveBeenLastCalledWith('The note was not moved: not found');
+    expect(texts()).toEqual(['three', 'one', 'two']);
+
+    // The server can't be reached at all: the order goes back to what it was before the move.
+    m.moveTask.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    m.fetchTasks.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    note(2).focus();
+    await act(async () => void key(note(2), 'ArrowUp', { code: 'ArrowUp', altKey: true }));
+    expect(onError).toHaveBeenLastCalledWith('The note was not moved');
+    expect(texts()).toEqual(['three', 'one', 'two']);
+  });
+
+  it('a refused rename: said, and the editor opens again with the text that was typed', async () => {
+    await render([task(1, 'old text')]);
+    m.updateTask.mockRejectedValueOnce(refused('text must be text'));
+    await click(note(1).querySelector('.wd-task-note-text')!);
+    await act(async () => type(field()!, 'my new text'));
+    await act(async () => void key(field()!, 'Enter'));
+    expect(m.updateTask).toHaveBeenCalledWith(1, { text: 'my new text' });
+    expect(onError).toHaveBeenCalledWith('The text was not saved: text must be text');
+    expect(field()!.value).toBe('my new text');
+    // Saved the second time: the editor closes with the text on the note.
+    await act(async () => void key(field()!, 'Enter'));
+    expect(field()).toBeNull();
+    expect(texts()).toEqual(['my new text']);
+  });
+
+  it('a rejecting add: said, and the typed text comes back to the field', async () => {
+    await render([task(1, 'older')]);
+    m.createTask.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await act(async () => type(addField(), 'Buy milk'));
+    await act(async () => void addField().form!.requestSubmit());
+    expect(onError).toHaveBeenCalledWith('The note was not added');
+    expect(addField().value).toBe('Buy milk');
+    expect(texts()).toEqual(['older']);
+  });
+
+  it('a first read that fails: the page says so with a Retry, until a read succeeds', async () => {
+    m.fetchTasks.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await render([task(1, 'one')]);
+    const failed = () => container.querySelector('.wd-task-load-failed');
+    expect(failed()!.textContent).toContain('Couldn’t read the tasks.');
+    expect(notes()).toHaveLength(0);
+    expect(container.querySelector('.wd-tab-empty:not(.wd-task-load-failed)')).toBeNull();
+
+    m.fetchTasks.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await click([...failed()!.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!);
+    expect(failed()).not.toBeNull();
+    await click([...failed()!.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!);
+    expect(failed()).toBeNull();
+    expect(texts()).toEqual(['one']);
+
+    // Later, a refresh that fails keeps the board as it was.
+    m.fetchTasks.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await act(async () => m.sse['tasks-changed']());
+    expect(failed()).toBeNull();
+    expect(texts()).toEqual(['one']);
+  });
+});
+
+describe('TasksTab: the keyboard', () => {
+  it('arriving, the keyboard is in the quick-add field', async () => {
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    await render([task(1, 'one')]);
+    expect(document.activeElement).toBe(addField());
+    outside.remove();
+  });
+
+  it('↓ / ↑ step through the field and the notes in the order shown; j / k off the field', async () => {
+    await render([task(1, 'one'), task(2, 'two'), task(3, 'done', { done: true, doneAt: now })]);
+    await click(filterTab('All'));
+    addField().focus();
+    await act(async () => void key(addField(), 'ArrowDown'));
+    expect(document.activeElement).toBe(note(1));
+    await act(async () => void key(note(1), 'ArrowDown'));
+    expect(document.activeElement).toBe(note(2));
+    await act(async () => void key(note(2), 'j'));
+    expect(document.activeElement).toBe(note(3)); // the pile follows the board
+    await act(async () => void key(note(3), 'k'));
+    await act(async () => void key(note(2), 'k'));
+    expect(document.activeElement).toBe(note(1));
+    await act(async () => void key(note(1), 'ArrowUp'));
+    expect(document.activeElement).toBe(addField());
+  });
+
+  it('a key typed in the field is the field’s; a modifier, a note being edited or an open menu keep their keys', async () => {
+    await render([task(1, 'one'), task(2, 'two')]);
+    addField().focus();
+    for (const k of ['j', 'k']) {
+      const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+      await act(async () => void addField().dispatchEvent(ev));
+      expect(ev.defaultPrevented, k).toBe(false);
+      expect(document.activeElement).toBe(addField());
+    }
+
+    note(1).focus();
+    await act(async () => void key(note(1), 'ArrowDown', { shiftKey: true }));
+    await act(async () => void key(note(1), 'j', { ctrlKey: true }));
+    expect(document.activeElement).toBe(note(1));
+
+    await act(async () => void key(note(1), 'F2'));
+    const ev = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+    await act(async () => void field()!.dispatchEvent(ev));
+    expect(ev.defaultPrevented).toBe(false);
+    expect(field()).not.toBeNull();
+    await act(async () => void key(field()!, 'Escape'));
+
+    // With its menu open, j is the menu's (it steps through the menu's items): never a note's.
+    note(1).focus();
+    await rightClick(note(1));
+    let reached = 0;
+    note(2).addEventListener('focus', () => reached++);
+    await act(async () => void key(note(1), 'j'));
+    expect(reached).toBe(0);
+    expect(document.activeElement?.closest('[role="menu"]')).not.toBeNull();
+  });
+
+  it('Alt+↑ on the first open note and Alt+↓ on the last do nothing', async () => {
+    await render([task(1, 'one'), task(2, 'two')]);
+    note(1).focus();
+    await act(async () => void key(note(1), 'ArrowUp', { code: 'ArrowUp', altKey: true }));
+    note(2).focus();
+    await act(async () => void key(note(2), 'ArrowDown', { code: 'ArrowDown', altKey: true }));
+    expect(m.moveTask).not.toHaveBeenCalled();
+    expect(texts()).toEqual(['one', 'two']);
+  });
+});
+
+describe('TasksTab: editing, adding and moving, as they happen', () => {
+  it('leaving the edit field saves the changed text; Esc and the blur that follows it do not', async () => {
+    await render([task(1, 'old text'), task(2, 'other')]);
+    await click(note(1).querySelector('.wd-task-note-text')!);
+    field()!.focus();
+    await act(async () => type(field()!, 'left it'));
+    await act(async () => field()!.blur());
+    expect(m.updateTask).toHaveBeenCalledWith(1, { text: 'left it' });
+    expect(texts()).toEqual(['left it', 'other']);
+
+    m.updateTask.mockClear();
+    await click(note(2).querySelector('.wd-task-note-text')!);
+    const box = field()!;
+    box.focus();
+    await act(async () => type(box, 'scratch'));
+    // Esc, then the blur a field taken away while it has the focus may still send: one act, so the field is still there.
+    await act(async () => {
+      key(box, 'Escape');
+      box.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    });
+    expect(m.updateTask).not.toHaveBeenCalled();
+    expect(texts()).toEqual(['left it', 'other']);
+  });
+
+  it('adding while the filter is Done shows Open, with the new note', async () => {
+    await render([task(1, 'finished', { done: true, doneAt: now })]);
+    await click(filterTab('Done'));
+    await act(async () => type(addField(), 'New one'));
+    await act(async () => void addField().form!.requestSubmit());
+    expect(filterTab('Open').getAttribute('aria-selected')).toBe('true');
+    expect(texts()).toEqual(['New one']);
+  });
+
+  it('a move shows the new order before the server answers, and the server’s order once it does', async () => {
+    await render([task(1, 'one'), task(2, 'two'), task(3, 'three')]);
+    const answer = deferred<{ tasks: TaskItem[] }>();
+    m.moveTask.mockReturnValueOnce(answer.promise);
+    note(3).focus();
+    await act(async () => void key(note(3), 'ArrowUp', { code: 'ArrowUp', altKey: true }));
+    expect(texts()).toEqual(['one', 'three', 'two']);
+    // The server's list differs (another move landed first): it wins.
+    await act(async () => answer.resolve({ tasks: [task(2, 'two'), task(3, 'three'), task(1, 'one')] }));
+    expect(texts()).toEqual(['two', 'three', 'one']);
+  });
+
+  it('taskSlug is still the page’s to export', () => {
+    expect(taskSlug('Fix the Login page!')).toBe('fix-the-login-page');
   });
 });

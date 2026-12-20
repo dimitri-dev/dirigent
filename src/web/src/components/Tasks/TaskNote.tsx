@@ -19,6 +19,8 @@ export interface TaskNoteProps {
   session: NoteSession;
   /** Its text is being edited (a click, F2 or Enter on the note, or the menu's Edit text: the page keeps which one). */
   editing: boolean;
+  /** The text the editor starts from, when not the note's own (what you typed, after the server refused it). */
+  editText?: string | undefined;
   onEdit: () => void;
   onEditEnd: () => void;
   onSave: (text: string) => void;
@@ -118,7 +120,7 @@ export function TaskNote(p: TaskNoteProps) {
         )}
       </div>
       {editing ? (
-        <NoteEditor text={task.text} onEnd={p.onEditEnd} onSave={p.onSave} />
+        <NoteEditor text={p.editText ?? task.text} onEnd={p.onEditEnd} onSave={p.onSave} />
       ) : (
         <p className="wd-task-note-text" title="Click to edit" onClick={p.onEdit}>
           {task.text}

@@ -6,10 +6,13 @@ import { TASK_COLORS } from '../../src/core/tasks/task-board.js';
 import {
   beforeIdForDrop,
   dropBefore,
+  failureText,
   linkedSession,
   noteMenu,
+  sessionsMatching,
   shownTasks,
   taskCounts,
+  taskSlug,
   tiltOf,
   type NoteMenuContext,
 } from '../../src/web/src/state/task-board.js';
@@ -245,5 +248,36 @@ describe('dropping a dragged note', () => {
 
   it('a note not on the board goes to the end', () => {
     expect(beforeIdForDrop([4, 1], 99, true)).toBeNull();
+  });
+});
+
+describe('taskSlug', () => {
+  it('a branch-safe slug of the text, at most 40 characters; "task" when nothing is left', () => {
+    expect(taskSlug('Fix the Login page!')).toBe('fix-the-login-page');
+    expect(taskSlug('  --Ünïcode & spaces--  ')).toBe('n-code-spaces');
+    expect(taskSlug('x'.repeat(60))).toHaveLength(40);
+    expect(taskSlug('!!!')).toBe('task');
+  });
+});
+
+describe('sessionsMatching', () => {
+  const titled = session('s3', 'api', 'fix/cache', { title: 'The Cache bug' });
+  it('the live sessions holding every word of the query in their target, branch or title, any case', () => {
+    expect(sessionsMatching([live, archived, titled], '')).toEqual([live, titled]);
+    expect(sessionsMatching([live, archived, titled], 'API cache')).toEqual([titled]);
+    expect(sessionsMatching([live, archived, titled], 'bug')).toEqual([titled]);
+    expect(sessionsMatching([live, archived, titled], 'login')).toEqual([]); // archived: never offered
+  });
+});
+
+describe('failureText', () => {
+  it('the server’s reason after what failed, when its answer has one', () => {
+    expect(failureText('Not moved', new Error('{"error":"not found"}'))).toBe('Not moved: not found');
+  });
+  it('no reason for a request that never reached the server, or an answer without one', () => {
+    expect(failureText('Not moved', new TypeError('Failed to fetch'))).toBe('Not moved');
+    expect(failureText('Not moved', new Error('{"success":false,"error":{"issues":[]}}'))).toBe('Not moved');
+    expect(failureText('Not moved', new Error('500 Internal Server Error for /api/tasks/1'))).toBe('Not moved');
+    expect(failureText('Not moved', 'odd')).toBe('Not moved');
   });
 });

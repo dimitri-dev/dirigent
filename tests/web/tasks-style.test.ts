@@ -99,6 +99,27 @@ describe('Cards and List: the theme’s own surface and text', () => {
   });
 });
 
+describe('what the browser showed wrong', () => {
+  it('List: a note’s text shows whole lines (three at most, its space above and below outside the capped box)', () => {
+    const lineHeight = Number(ruleFor('.wd-task-board-list .wd-task-note')['line-height']);
+    const text = ruleFor('.wd-task-board-list .wd-task-note-text');
+    const cap = /^([\d.]+)em$/.exec(text['max-height'])?.[1];
+    expect(cap, 'the cap is in em').toBeDefined();
+    expect(Number(cap) / lineHeight).toBe(3);
+    // No padding inside the cap (a padding there cuts the third line in the middle).
+    expect(text.padding).toBe('0');
+    expect(text['padding-top'] ?? '0').toBe('0');
+    expect(text['padding-bottom'] ?? '0').toBe('0');
+    expect(text['overflow-y'] ?? ruleFor('.wd-task-note-text')['overflow-y']).toBe('auto');
+  });
+
+  it('Link to a session: a row’s status icon is centred on its name’s line, by the dialog’s own class', () => {
+    const name = ruleFor('.wd-task-link-row-name');
+    expect(name.display).toBe('inline-flex');
+    expect(name['align-items']).toBe('center');
+  });
+});
+
 describe('the page’s own classes only', () => {
   it('no selector of tasks.css names a shared piece (it places them from the page’s own classes)', () => {
     const shared =

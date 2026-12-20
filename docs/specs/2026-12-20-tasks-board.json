@@ -335,6 +335,18 @@
       "action": "modify",
       "purpose": "Amended in B8: the state export round-trip test took the last listed task as the highest id; the list is now in the board's order",
       "mechanical": false
+    },
+    {
+      "path": "src/web/src/hooks/use-task-start.ts",
+      "action": "create",
+      "purpose": "Amended in the review fix round: useTaskStart moved out of the page component (architecture review)",
+      "mechanical": false
+    },
+    {
+      "path": "tests/web/use-task-start.test.ts",
+      "action": "create",
+      "purpose": "Amended in the review fix round: the hook's tests moved with it",
+      "mechanical": false
     }
   ],
   "public_contracts": [
@@ -613,6 +625,12 @@
       "path": "e2e/demo.spec.ts",
       "covers": [
         "SC14"
+      ]
+    },
+    {
+      "path": "tests/web/use-task-start.test.ts",
+      "covers": [
+        "SC9"
       ]
     }
   ],

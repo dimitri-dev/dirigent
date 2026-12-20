@@ -399,6 +399,41 @@ test('Tasks is a page of notes: its count, a note added, the session chip, the f
   await page.getByRole('menuitemradio', { name: 'List' }).click();
   await expect(page.locator('ul.wd-task-board-list')).toBeVisible();
   await expect(page.locator('ul.wd-task-board-list li[data-task-note]')).toHaveCount(9);
+
+  // The linked note's chip opens its session.
+  await linked.locator('.wd-task-note-chip').click();
+  await expect(page).toHaveURL(/#\/s\/[^/]*search-filters/);
+  await expect(page.locator('.wd-session-detail-header')).toContainText('feat/search-filters');
+});
+
+test('Start a worktree on a note: New worktree on todo/<its slug>, and the note shows the new session once it is created', async ({
+  page,
+}) => {
+  await page.goto(`${url}#/tasks`);
+  const note = (text: string) => page.locator('ul.wd-task-board li[data-task-note]', { hasText: text });
+  const dialog = page.locator('.wd-modal');
+
+  // Closed without creating: the note stays unlinked.
+  await note('Remove the old checkout feature flag').getByRole('button', { name: 'Start a worktree' }).click();
+  await expect(dialog.locator('input[name="branch"]')).toHaveValue('todo/remove-the-old-checkout-feature-flag');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(note('Remove the old checkout feature flag').locator('.wd-task-note-chip')).toHaveCount(0);
+  await expect(note('Remove the old checkout feature flag').getByRole('button', { name: 'Start a worktree' })).toBeVisible();
+
+  // Created: the app opens the new session; back on Tasks, the note shows its chip.
+  await note('Rate-limit the public invoices API').getByRole('button', { name: 'Start a worktree' }).click();
+  await expect(dialog.locator('input[name="branch"]')).toHaveValue('todo/rate-limit-the-public-invoices-api');
+  // More than one project: it is yours to pick.
+  await dialog.getByPlaceholder('Type to find a project…').click();
+  await dialog.getByRole('option').first().click();
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(page).toHaveURL(/\/term$/);
+  await page.getByRole('tab', { name: /^Tasks/ }).click();
+  const chip = note('Rate-limit the public invoices API').locator('button.wd-task-note-chip');
+  await expect(chip).toContainText('todo/rate-limit-the-public-invoices-api');
+  // The other note is still unlinked.
+  await expect(note('Remove the old checkout feature flag').locator('.wd-task-note-chip')).toHaveCount(0);
 });
 
 test('the palette goes to Tasks, and a note is marked done from its strip', async ({ page }) => {

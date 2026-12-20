@@ -12,7 +12,8 @@ import {
 
 /**
  * What the Tasks page shows, worked out from the tasks and the sessions: the filter, the two piles, a note's tilt, its
- * session, its right-click menu and where a dragged note lands. Pure: the page (TasksTab, TaskNote) draws it.
+ * session, its right-click menu, where a dragged note lands, a task's branch slug, the sessions a link may pick and what
+ * a failed change says. Pure: the page (TasksTab, TaskNote, LinkSessionDialog) draws it.
  */
 
 /** The page's filter: open notes, done ones, or both. */
@@ -139,6 +140,43 @@ export function noteMenu(task: TaskItem, ctx: NoteMenuContext): MenuEntry[] {
     { ...remove, separated: false },
   );
   return items;
+}
+
+/** Slugify task text into a branch-name-safe suffix (Start a worktree: New worktree on `todo/<slug>`). */
+export function taskSlug(text: string): string {
+  return (
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'task'
+  );
+}
+
+/** The live sessions whose target, branch or title holds every word of `query` (any case), in the order given. */
+export function sessionsMatching(sessions: readonly SessionSummary[], query: string): SessionSummary[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return sessions.filter((s) => {
+    if (s.archivedAt) return false;
+    const hay = `${s.target} ${s.branch} ${s.title ?? ''}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+/**
+ * What a failed change tells the user: `what`, and the server's reason when its answer has one (`{"error": "…"}`, which
+ * the API wrapper throws as the error's message). A request that never reached the server has none.
+ */
+export function failureText(what: string, err: unknown): string {
+  let reason: unknown = null;
+  if (err instanceof Error) {
+    try {
+      reason = (JSON.parse(err.message) as { error?: unknown } | null)?.error;
+    } catch {
+      // Not the server's JSON (the network, a proxy's page): no reason to add.
+    }
+  }
+  return typeof reason === 'string' && reason.trim() ? `${what}: ${reason.trim()}` : what;
 }
 
 /** A note's box on the screen, as `getBoundingClientRect` gives it. */
