@@ -193,8 +193,11 @@ describe('patchTask: a whole PATCH in one transaction', () => {
   });
 
   it('an empty patch answers the task unchanged and writes nothing', async () => {
-    putRaw(4, { id: 4, text: 'as stored', done: false, createdAt: 'x', extra: 1 });
-    const raw = withDb((d) => (d.prepare('SELECT data FROM tasks WHERE id = 4').get() as { data: string }).data);
+    // Stored as no write of ours would spell it (spaces, the id last): a rewrite would change the text, so this fails if one happens.
+    const raw = '{ "text": "as stored", "done": false, "createdAt": "x", "extra": 1, "id": 4 }';
+    withDb((d) => {
+      d.prepare('INSERT OR REPLACE INTO tasks (id, data) VALUES (?, ?)').run(4, raw);
+    });
     expect(await patchTask(4, {})).toMatchObject({ id: 4, text: 'as stored', done: false });
     expect(withDb((d) => (d.prepare('SELECT data FROM tasks WHERE id = 4').get() as { data: string }).data)).toBe(raw);
   });
