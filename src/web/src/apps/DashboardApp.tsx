@@ -81,7 +81,7 @@ import { TourBanner, TourOffer } from '../components/Tour/TourOffer.js';
 import { useGuidedTour } from '../hooks/use-tour.js';
 import { SessionsTab } from '../components/Dashboard/tabs/SessionsTab.js';
 import { StartTab } from '../components/Dashboard/tabs/StartTab.js';
-import { TasksTab, taskSlug } from '../components/Dashboard/tabs/TasksTab.js';
+import { TasksTab, useTaskStart } from '../components/Dashboard/tabs/TasksTab.js';
 import { NowTodayToggle } from '../components/Dashboard/NowTodayToggle.js';
 import { SessionDetail } from '../components/Dashboard/SessionDetail.js';
 import { jiraPrompt, prPick } from '../state/start-prompts.js';
@@ -682,6 +682,8 @@ export function DashboardApp({
     setNewInitial(initial);
     setNewOpen(true);
   }, []);
+  // Start a worktree from a task: New worktree on todo/<slug>, and the task linked to the session once it is made.
+  const taskStart = useTaskStart(openNew);
 
   const onSessionDeleted = useCallback(
     (id: string) => {
@@ -1000,7 +1002,7 @@ export function DashboardApp({
         );
         break;
       case 'tasks':
-        body = <TasksTab onPick={(t) => openNew({ branch: 'todo/' + taskSlug(t.text) })} />;
+        body = <TasksTab sessions={sessions} onOpenSession={(id) => openSession(id)} onStart={taskStart.start} />;
         break;
       case 'reviews':
         body = (
@@ -1120,6 +1122,7 @@ export function DashboardApp({
           onCreated={(id, result) => {
             setNewOpen(false);
             setNewInitial(null);
+            taskStart.created(id);
             // What setting it up warned about (a repo not in your config any more…): said, not lost.
             if (result?.warnings?.length) showToast(withWarnings('Created', result.warnings));
             // A new worktree has no diff yet: land on its terminal.
@@ -1128,15 +1131,18 @@ export function DashboardApp({
           onClose={() => {
             setNewOpen(false);
             setNewInitial(null);
+            taskStart.forget();
           }}
           onManageRepos={() => {
             setNewOpen(false);
             setNewInitial(null);
+            taskStart.forget();
             goTab('repos');
           }}
           onAddAccount={() => {
             setNewOpen(false);
             setNewInitial(null);
+            taskStart.forget();
             openAddAccount();
           }}
         />

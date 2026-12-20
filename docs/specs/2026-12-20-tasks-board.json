@@ -976,6 +976,48 @@
         "behavioral_diff": "api/panes.ts: TaskItem has color and position; createTask(text, {link?, color?}); updateTask(id, {text?, done?, color?, session?: string|null}); new moveTask(id, before) posts to /api/tasks/:id/move. state/appearance.ts: useTaskBoard() returns {design, tilt} (default cards / true) and redraws when tasks.design or tasks.tilt changes; setTaskBoard(patch) changes the page at once and saves; a read during a save does not bring the old value back; a failed save puts the old value back. state/task-board.ts (pure): TaskFilter ('open'|'done'|'all'), taskCounts -> {open, done, all}, shownTasks(tasks, filter) -> {open, done}, tiltOf(id), linkedSession(task, sessions) -> {state:'live'|'archived', session, name} | {state:'gone', name} | null, noteMenu(task, ctx) -> entries in the shared Menu's shape (ctx: sessions + start, link, openSession, unlink, edit, color, done, reopen, remove; swatches wd-note-swatch-<colour>, current marked), dropBefore(rect, x, y, design), beforeIdForDrop(openIds, overId, before).",
         "deviations": [],
         "implementer_model": "opus"
+      },
+      {
+        "batch_id": "B7",
+        "actual_files": [
+          "src/web/src/components/Dashboard/tabs/TasksTab.tsx",
+          "src/web/src/components/Tasks/TaskNote.tsx",
+          "src/web/src/components/Tasks/LinkSessionDialog.tsx",
+          "src/web/src/apps/DashboardApp.tsx",
+          "src/web/src/styles/pages/tasks.css",
+          "src/web/src/styles/dashboard.css",
+          "src/web/src/styles/tokens.css",
+          "src/web/src/main.tsx",
+          "tests/web/tasks-tab.test.ts",
+          "tests/web/tasks-style.test.ts"
+        ],
+        "build": {
+          "ok": true,
+          "evidence": "typecheck and lint passed inside the B7-verify chain (.mtk/evidence/20261220-152847-B7-verify-1426.log); format:check flagged only .impeccable/hook.cache.json (a git-excluded plugin cache, not repo content); with it left out exit=0 (.mtk/evidence/20261220-153237-B7-format-repo-1004.log)"
+        },
+        "tests": {
+          "ok": true,
+          "evidence": "npx vitest run tests/web: 207 files, 2023 tests passed (.mtk/evidence/20261220-152847-B7-verify-1426.log); tasks-tab.test.ts 24, tasks-style.test.ts 13"
+        },
+        "behavioral_diff": "The Tasks tab is a board of notes in Sticky notes, Cards (default) or List, switched by a Design menu that saves tasks.design and tasks.tilt. Quick add puts a yellow note first; Open / Done / All with counts filter; done notes form a pile with Reopen. A right-click (or the menu key) gives Start a worktree, Link to a session..., Open its session, Unlink, Edit text, six colour swatches, Mark done, Reopen and Delete. A note shows its session's chip, which opens the session; a worktree started from a note links the task once created. Notes reorder by drag and by Alt+Up / Alt+Down.",
+        "deviations": [
+          {
+            "kind": "extra-contract",
+            "detail": "TasksTab.tsx exports useTaskStart(openNew) -> {start, created, forget}, used by DashboardApp for Start a worktree.",
+            "justification": "Internal to the SPA, in a batch file; keeps the linking testable without mounting DashboardApp."
+          },
+          {
+            "kind": "extra-contract",
+            "detail": "LinkSessionDialog.tsx exports sessionsMatching(sessions, query), the dialog's pure filter.",
+            "justification": "A helper in the new component's own file."
+          },
+          {
+            "kind": "other",
+            "detail": "npm run format:check fails locally only on .impeccable/hook.cache.json, a git-excluded cache an editor plugin hook writes in the worktree.",
+            "justification": "Not repo content, never committed; CI does not see it."
+          }
+        ],
+        "implementer_model": "opus"
       }
     ]
   }
