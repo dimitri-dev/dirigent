@@ -51,6 +51,8 @@ Where this page says Claude, it means the session's agent. Claude Code gets ever
 | **Timeline** | How a session got where it is: prompts, turns, commits, pull request events, and how long the agent worked each day. |
 | **Tasks** | A page of notes for what you mean to do, shared with `dirigent todo`: six colours, drag to reorder, link a note to a session or start a worktree from it. Show it as Sticky notes, Cards or a List. |
 
+<img src="assets/screens/tasks-sticky-light.png" alt="The Tasks page in the Sticky notes design" width="900">
+
 ## A terminal for every agent
 
 <img src="assets/screens/hero.png" alt="A session's terminal with its diff beside it" width="900">

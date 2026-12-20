@@ -347,6 +347,12 @@
       "action": "create",
       "purpose": "Amended in the review fix round: the hook's tests moved with it",
       "mechanical": false
+    },
+    {
+      "path": "docs/assets/screens/",
+      "action": "create",
+      "purpose": "Added at the user's request after approval (2026-12-20): screenshots of the three designs and the page's features (tasks-*.png), one shown in docs/features.md",
+      "mechanical": true
     }
   ],
   "public_contracts": [
