@@ -913,6 +913,28 @@
         "behavioral_diff": "Settings, `dirigent settings` and config.json know two more keys under Theme: tasks.design (sticky | cards | list, default cards, label 'Tasks board design') and tasks.tilt (bool, default true, label 'Tilt the sticky notes'). A value outside the three design ids is refused. Nothing reads them yet.",
         "deviations": [],
         "implementer_model": "sonnet"
+      },
+      {
+        "batch_id": "B3",
+        "actual_files": [
+          "src/server/routes/panes-routes.ts",
+          "src/server/demo/scenario.ts",
+          "src/server/demo/demo-server.ts",
+          "tests/server/routes/panes-routes.test.ts",
+          "tests/server/demo/demo-server.test.ts",
+          "tests/architecture/demo-separation.test.ts"
+        ],
+        "build": {
+          "ok": true,
+          "evidence": "exit=0 typecheck + lint (.mtk/evidence/20261220-145220-B3-verify-774.log); format:check exit=0 (.mtk/evidence/20261220-145353-B3-format-1499.log)"
+        },
+        "tests": {
+          "ok": true,
+          "evidence": "exit=0; panes-routes + demo-server + tests/architecture: 12 files, 144 tests passed (.mtk/evidence/20261220-145220-B3-verify-774.log)"
+        },
+        "behavioral_diff": "POST /api/tasks takes a colour; PATCH /api/tasks/:id takes {text?, done?, color?, session?} where session is a session id (null unlinks) that the server looks up and stores as target:branch. A bad colour is 400 and an unknown session 404 'unknown session', both before any write. New POST /api/tasks/:id/move {before: number|null} answers {task, tasks}, 404 when the task is not open. Every mutating route broadcasts tasks-changed. The demo answers the same routes the same way (POST and PATCH answer {task, tasks}); its world has 8 open tasks in six colours (one linked to web:feat/search-filters, a live demo session) and 3 done.",
+        "deviations": [],
+        "implementer_model": "sonnet"
       }
     ]
   }
