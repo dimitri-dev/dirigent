@@ -3,7 +3,7 @@
 Notable changes per release. Releases up to 1.16.0 are described in the
 [GitHub Releases](https://github.com/moberghr/dirigent/releases).
 
-## Unreleased
+## 3.0.5 — 2026-12-21
 
 - **The dashboard no longer crashes on a rail row whose PR pills only just fit.** At that width the row measured as having room for the pills while it showed dots, and as having none while it showed them, so it switched between the two until React gave up ("Maximum update depth exceeded") and the dashboard showed its error page. Now pills stay unless they are short by more than a pixel, and pills that didn't fit are tried again only once the rail is wider or the row has more room.
 
